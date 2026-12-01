@@ -39,6 +39,10 @@ const envSchema = z.object({
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
 
+  // OAuth client ID(s) from Google Cloud Console, comma-separated if the web and
+  // mobile apps use different ones. Google sign-in is disabled when unset.
+  GOOGLE_CLIENT_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+
   BOOKING_HOLD_MINUTES: z.coerce.number().default(15),
 
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900000),

@@ -31,6 +31,12 @@ export const guestLoginSchema = z.object({
   }),
 });
 
+export const guestGoogleLoginSchema = z.object({
+  body: z.object({
+    credential: z.string().min(1, 'Google credential is required').max(4096),
+  }),
+});
+
 export const guestRefreshSchema = z.object({
   body: z.object({
     refreshToken: z.string().min(1, 'Refresh token is required'),

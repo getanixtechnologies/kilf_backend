@@ -111,7 +111,9 @@ model Guest {
   id                   String    @id @default(uuid())
   name                 String
   email                String    @unique
-  passwordHash         String    @map("password_hash")
+  // Null for accounts created through Google sign-in until a password is set.
+  passwordHash         String?   @map("password_hash")
+  googleId             String?   @unique @map("google_id")
   isActive             Boolean   @default(true) @map("is_active")
   lastLoginAt          DateTime? @map("last_login_at")
   passwordResetToken   String?   @map("password_reset_token")
