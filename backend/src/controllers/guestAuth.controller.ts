@@ -28,6 +28,17 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   });
 });
 
+export const googleLogin = asyncHandler(async (req: Request, res: Response) => {
+  const { accessToken, refreshToken, guest } = await guestAuthService.googleLogin(req.body.credential);
+  return res.status(200).json({
+    success: true,
+    token: accessToken,
+    refreshToken,
+    guest,
+    message: 'Login successful',
+  });
+});
+
 export const refreshToken = asyncHandler(async (req: Request, res: Response) => {
   const { accessToken, refreshToken } = await guestAuthService.refresh(req.body.refreshToken);
   return sendSuccess(res, { token: accessToken, refreshToken }, 'Token refreshed');

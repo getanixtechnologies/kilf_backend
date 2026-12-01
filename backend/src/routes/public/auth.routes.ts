@@ -6,6 +6,7 @@ import { authLimiter } from '../../middleware/rateLimiters';
 import {
   guestChangePasswordSchema,
   guestForgotPasswordSchema,
+  guestGoogleLoginSchema,
   guestLoginSchema,
   guestRefreshSchema,
   guestRegisterSchema,
@@ -63,6 +64,33 @@ router.post('/register', authLimiter, validate(guestRegisterSchema), guestAuthCo
  *       401: { description: Invalid credentials }
  */
 router.post('/login', authLimiter, validate(guestLoginSchema), guestAuthController.login);
+
+/**
+ * @openapi
+ * /api/auth/google:
+ *   post:
+ *     tags: [Guest Auth]
+ *     summary: Sign in or sign up with Google
+ *     description: >
+ *       Send the ID token (`credential`) from Google Identity Services. Creates the
+ *       guest on first sign-in and links Google to an existing account with the same email.
+ *       Returns the same body as /api/auth/login.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [credential]
+ *             properties:
+ *               credential: { type: string, description: Google ID token (JWT) }
+ *     responses:
+ *       200: { description: Login successful; returns token, refreshToken and guest }
+ *       401: { description: Invalid Google credential, unverified email, or disabled account }
+ *       409: { description: Email is linked to a different Google account }
+ *       503: { description: Google sign-in is not configured on the server }
+ */
+router.post('/google', authLimiter, validate(guestGoogleLoginSchema), guestAuthController.googleLogin);
 
 /**
  * @openapi

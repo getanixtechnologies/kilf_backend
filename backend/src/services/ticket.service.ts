@@ -6,6 +6,7 @@ import { prisma } from '../config/prisma';
 import { buildPagination } from '../utils/apiResponse';
 import { reservedIdPrefixes } from '../utils/idGenerators';
 import { env } from '../config/env';
+import { toZonedDate } from '../utils/istDate';
 
 export interface PassRules {
   gstRate: number;
@@ -18,6 +19,8 @@ export interface PassRules {
   /** Event days admitted; null = 1, or every festival day for multiDay. */
   validityDays: number | null;
   allowReentry: boolean;
+  /** Public site may show how many are left. */
+  showRemaining: boolean;
   /** Letters in front of this ticket's ticket/booking numbers; null = default format. */
   idPrefix: string | null;
 }
@@ -146,6 +149,7 @@ export async function createTicket(data: {
     perks: data.perks ?? [],
     validityDays: data.validityDays ?? null,
     allowReentry: data.allowReentry ?? false,
+    showRemaining: data.showRemaining ?? true,
     idPrefix: data.idPrefix ?? null,
   });
 }
@@ -247,7 +251,9 @@ function toPublicTicketDto(ticket: Awaited<ReturnType<typeof ticketRepository.fi
     name: ticket.name,
     description: ticket.description,
     price: ticket.price,
-    availableQuantity: ticket.availableQuantity,
+    showRemaining: ticket.showRemaining,
+    // Left out entirely when hidden, so the count can't be read from the API either.
+    availableQuantity: ticket.showRemaining ? ticket.availableQuantity : null,
     salesStart: ticket.salesStart,
     salesEnd: ticket.salesEnd,
     gstRate: ticket.gstRate,
@@ -259,6 +265,64 @@ function toPublicTicketDto(ticket: Awaited<ReturnType<typeof ticketRepository.fi
     perks: ticket.perks,
     validityDays: ticket.validityDays,
     allowReentry: ticket.allowReentry,
+    validity: publicValidity(ticket),
+  };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+export interface PublicValidity {
+  /** Event days the ticket admits. */
+  days: number;
+  /** Admits every day of the festival. */
+  allFestivalDays: boolean;
+  /** Where the window starts: festival day 1, the day the buyer picks, or the buyer's show date. */
+  startsOn: 'FESTIVAL_START' | 'CHOSEN_DAY' | 'SHOW_DATE';
+  /** Calendar window (YYYY-MM-DD, festival timezone); only known when startsOn is FESTIVAL_START. */
+  firstDay: string | null;
+  lastDay: string | null;
+  /** Can be scanned in more than once on the same day. */
+  reentry: boolean;
+}
+
+/** Buyer-facing summary of when a ticket admits entry. Mirrors `validityWindow` in checkin.service. */
+export function publicValidity(ticket: {
+  multiDay: boolean;
+  validityDays: number | null;
+  requiresDate: boolean;
+  requiresShowSession: boolean;
+  allowReentry: boolean;
+  festival: { startDate: Date; endDate: Date; timezone: string };
+}): PublicValidity {
+  const { timezone } = ticket.festival;
+  const festivalFirst = toZonedDate(ticket.festival.startDate, timezone);
+  const festivalLast = toZonedDate(ticket.festival.endDate, timezone);
+  const festivalDays = Math.round((festivalLast.getTime() - festivalFirst.getTime()) / DAY_MS) + 1;
+
+  const startsOn: PublicValidity['startsOn'] = ticket.requiresDate
+    ? 'CHOSEN_DAY'
+    : !ticket.multiDay && ticket.requiresShowSession
+      ? 'SHOW_DATE'
+      : 'FESTIVAL_START';
+  let days = Math.max(ticket.validityDays ?? (ticket.multiDay ? festivalDays : 1), 1);
+
+  let firstDay: string | null = null;
+  let lastDay: string | null = null;
+  if (startsOn === 'FESTIVAL_START') {
+    // Check-in never admits past the festival's last day.
+    days = Math.min(days, festivalDays);
+    firstDay = isoDay(festivalFirst);
+    lastDay = isoDay(new Date(festivalFirst.getTime() + (days - 1) * DAY_MS));
+  }
+
+  return {
+    days,
+    allFestivalDays: startsOn === 'FESTIVAL_START' && days >= festivalDays,
+    startsOn,
+    firstDay,
+    lastDay,
+    reentry: ticket.allowReentry,
   };
 }
 

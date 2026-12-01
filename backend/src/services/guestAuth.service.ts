@@ -1,6 +1,8 @@
 import { randomBytes, createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
+import { OAuth2Client } from 'google-auth-library';
 import { prisma } from '../config/prisma';
+import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
 import { hashPassword, verifyPassword } from '../utils/password';
 import {
@@ -91,6 +93,78 @@ export async function login(input: GuestLoginInput) {
   return { accessToken, refreshToken, guest: toGuestDto(updated) };
 }
 
+let googleClient: OAuth2Client | null = null;
+
+function googleClientIds(): string[] {
+  return (env.GOOGLE_CLIENT_ID ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Signs a guest in with a Google ID token (the `credential` from Google Identity
+ * Services). Creates the account on first sign-in, and links Google to an
+ * existing account with the same verified email.
+ */
+export async function googleLogin(idToken: string) {
+  const audience = googleClientIds();
+  if (audience.length === 0) {
+    throw new ApiError(503, 'Google sign-in is not configured');
+  }
+  googleClient ??= new OAuth2Client();
+
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken, audience });
+    payload = ticket.getPayload();
+  } catch {
+    throw ApiError.unauthorized('Invalid Google credential');
+  }
+  if (!payload?.sub || !payload.email || !payload.email_verified) {
+    throw ApiError.unauthorized('Google account has no verified email');
+  }
+
+  const googleId = payload.sub;
+  const email = payload.email.toLowerCase();
+  const name = (payload.name?.trim() || email.split('@')[0]).slice(0, 100);
+
+  let guest =
+    (await prisma.guest.findUnique({ where: { googleId } })) ??
+    (await prisma.guest.findUnique({ where: { email } }));
+
+  if (!guest) {
+    try {
+      guest = await prisma.guest.create({ data: { name, email, googleId } });
+    } catch (err) {
+      // Lost a race with a concurrent sign-in or registration for the same account.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        guest = await prisma.guest.findUnique({ where: { email } });
+      }
+      if (!guest) throw err;
+    }
+  }
+  if (!guest.isActive) {
+    throw ApiError.unauthorized('This account is disabled');
+  }
+  if (guest.googleId && guest.googleId !== googleId) {
+    throw ApiError.conflict('This email is linked to a different Google account');
+  }
+
+  const accessToken = signGuestAccessToken(guest);
+  const refreshToken = signGuestRefreshToken(guest);
+  const updated = await prisma.guest.update({
+    where: { id: guest.id },
+    data: {
+      googleId,
+      lastLoginAt: new Date(),
+      refreshTokenHash: hashToken(refreshToken),
+    },
+  });
+
+  return { accessToken, refreshToken, guest: toGuestDto(updated) };
+}
+
 export async function refresh(refreshToken: string) {
   let payload;
   try {
@@ -138,6 +212,11 @@ export async function updateProfile(guestId: string, input: GuestUpdateProfileIn
 export async function changePassword(guestId: string, input: GuestChangePasswordInput) {
   const guest = await prisma.guest.findUnique({ where: { id: guestId } });
   if (!guest) throw ApiError.notFound('Account not found');
+  if (!guest.passwordHash) {
+    throw ApiError.badRequest(
+      'This account signs in with Google. Use "Forgot password" to set a password.'
+    );
+  }
 
   const valid = await verifyPassword(guest.passwordHash, input.currentPassword);
   if (!valid) throw ApiError.badRequest('Current password is incorrect');

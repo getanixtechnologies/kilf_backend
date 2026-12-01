@@ -1,6 +1,9 @@
 import { Prisma, TicketSaleStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
+/** Festival fields loaded with a ticket; the dates are needed for the public validity summary. */
+const festivalSummary = { id: true, name: true, startDate: true, endDate: true, timezone: true } as const;
+
 export interface TicketListFilters {
   festivalId?: string;
   status?: TicketSaleStatus;
@@ -28,7 +31,7 @@ export async function findMany(filters: TicketListFilters) {
       skip: filters.skip,
       take: filters.take,
       orderBy: { createdAt: 'desc' },
-      include: { festival: { select: { id: true, name: true } } },
+      include: { festival: { select: festivalSummary } },
     }),
     prisma.ticket.count({ where }),
   ]);
@@ -38,7 +41,7 @@ export async function findMany(filters: TicketListFilters) {
 export async function findById(id: string) {
   return prisma.ticket.findUnique({
     where: { id },
-    include: { festival: { select: { id: true, name: true } } },
+    include: { festival: { select: festivalSummary } },
   });
 }
 

@@ -111,7 +111,9 @@ model Guest {
   id                   String    @id @default(uuid())
   name                 String
   email                String    @unique
-  passwordHash         String    @map("password_hash")
+  // Null for accounts created through Google sign-in until a password is set.
+  passwordHash         String?   @map("password_hash")
+  googleId             String?   @unique @map("google_id")
   isActive             Boolean   @default(true) @map("is_active")
   lastLoginAt          DateTime? @map("last_login_at")
   passwordResetToken   String?   @map("password_reset_token")
@@ -204,6 +206,8 @@ model Ticket {
   validityDays        Int?     @map("validity_days")
   /// Allow more than one entry per event day (re-entry).
   allowReentry        Boolean  @default(false) @map("allow_reentry")
+  /// Show buyers how many of this ticket are left. Off = the public API leaves the count out.
+  showRemaining       Boolean  @default(true) @map("show_remaining")
   /// Letters put in front of ticket and booking numbers for this ticket, e.g. "VIP" -> VIP-123456.
   /// Null = the default format (LF-2026-123456). Unique so a prefix identifies one ticket type.
   idPrefix            String?  @unique @map("id_prefix") @db.VarChar(10)

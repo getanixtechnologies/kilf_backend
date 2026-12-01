@@ -23,6 +23,7 @@ const passRuleFields = {
   perks: z.array(z.string().min(1).max(200)).max(20).optional(),
   validityDays: z.coerce.number().int().min(1).max(60).nullable().optional(),
   allowReentry: z.boolean().optional(),
+  showRemaining: z.boolean().optional(),
 };
 
 export const createTicketSchema = z.object({

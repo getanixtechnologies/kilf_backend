@@ -123,4 +123,69 @@ describe('Ticket management', () => {
     expect(names).not.toContain('Not yet on sale');
     expect(activeTicket).toBeDefined();
   });
+
+  it('public API and quote show the remaining count only when showRemaining is on', async () => {
+    const festival = await createFestival();
+    const shown = await createTicket(festival.id, { name: 'Shown', totalQuantity: 50, availableQuantity: 12 });
+    const hidden = await createTicket(festival.id, {
+      name: 'Hidden',
+      totalQuantity: 50,
+      availableQuantity: 12,
+      showRemaining: false,
+    });
+
+    const res = await request(app).get('/api/tickets');
+    const byName = Object.fromEntries(res.body.data.map((t: { name: string }) => [t.name, t]));
+    expect(byName.Shown).toMatchObject({ showRemaining: true, availableQuantity: 12 });
+    expect(byName.Hidden).toMatchObject({ showRemaining: false, availableQuantity: null });
+
+    const one = await request(app).get(`/api/tickets/${hidden.id}`);
+    expect(one.body.data.availableQuantity).toBeNull();
+
+    const shownQuote = await request(app).post('/api/bookings/quote').send({ ticketId: shown.id, quantity: 1 });
+    expect(shownQuote.body.data.availableQuantity).toBe(12);
+    const hiddenQuote = await request(app).post('/api/bookings/quote').send({ ticketId: hidden.id, quantity: 1 });
+    expect(hiddenQuote.body.data.availableQuantity).toBeNull();
+    expect(hiddenQuote.body.data.isAvailable).toBe(true);
+  });
+
+  it('admin can turn showRemaining off', async () => {
+    const { token } = await createAdmin();
+    const festival = await createFestival();
+    const ticket = await createTicket(festival.id);
+    expect(ticket.showRemaining).toBe(true);
+
+    const res = await request(app)
+      .put(`/api/admin/tickets/${ticket.id}`)
+      .set(authHeader(token))
+      .send({ showRemaining: false });
+    expect(res.status).toBe(200);
+    expect(res.body.data.showRemaining).toBe(false);
+  });
+
+  it('public API describes the validity of each ticket', async () => {
+    // 10-14 Jan 2027 in IST (festival timezone default).
+    const festival = await createFestival({
+      startDate: new Date('2027-01-10T04:30:00Z'),
+      endDate: new Date('2027-01-14T12:30:00Z'),
+    });
+    await createTicket(festival.id, { name: 'Festival', multiDay: true });
+    await createTicket(festival.id, { name: 'Day', requiresDate: true });
+    await createTicket(festival.id, { name: 'Weekend', validityDays: 2 });
+    await createTicket(festival.id, { name: 'Show', requiresShowSession: true });
+    await createTicket(festival.id, { name: 'TooLong', validityDays: 9 });
+
+    const res = await request(app).get('/api/tickets');
+    const v = Object.fromEntries(
+      res.body.data.map((t: { name: string; validity: unknown }) => [t.name, t.validity])
+    );
+    expect(v.Festival).toEqual({
+      days: 5, allFestivalDays: true, startsOn: 'FESTIVAL_START',
+      firstDay: '2027-01-10', lastDay: '2027-01-14', reentry: false,
+    });
+    expect(v.Day).toMatchObject({ days: 1, startsOn: 'CHOSEN_DAY', firstDay: null, allFestivalDays: false });
+    expect(v.Weekend).toMatchObject({ days: 2, firstDay: '2027-01-10', lastDay: '2027-01-11', allFestivalDays: false });
+    expect(v.Show).toMatchObject({ days: 1, startsOn: 'SHOW_DATE' });
+    expect(v.TooLong).toMatchObject({ days: 5, allFestivalDays: true, lastDay: '2027-01-14' });
+  });
 });

@@ -54,7 +54,8 @@ export async function quoteBooking(ticketId: string, quantity: number) {
     gstAmount,
     totalAmount: subtotal.add(gstAmount),
     currency: DEFAULT_CURRENCY,
-    availableQuantity: ticket.availableQuantity,
+    // Null when the ticket hides its remaining count from buyers.
+    availableQuantity: ticket.showRemaining ? ticket.availableQuantity : null,
     isAvailable: ticket.status === 'ACTIVE' && ticket.availableQuantity >= quantity,
   };
 }
@@ -185,7 +186,11 @@ async function reserveInventoryAndCreateBooking(rawInput: CreateBookingInput, gu
       throw ApiError.badRequest('Ticket sales have ended');
     }
     if (ticket.availableQuantity < quantity) {
-      throw ApiError.conflict(`Only ${ticket.availableQuantity} ticket(s) left, cannot book ${quantity}`);
+      throw ApiError.conflict(
+        ticket.showRemaining
+          ? `Only ${ticket.availableQuantity} ticket(s) left, cannot book ${quantity}`
+          : `Not enough tickets left to book ${quantity}`
+      );
     }
 
     const festival = await tx.festival.findUniqueOrThrow({ where: { id: ticket.festivalId } });

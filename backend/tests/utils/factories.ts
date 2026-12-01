@@ -51,6 +51,7 @@ export async function createTicket(
     multiDay: boolean;
     validityDays: number;
     idPrefix: string;
+    showRemaining: boolean;
   }> = {}
 ) {
   const totalQuantity = overrides.totalQuantity ?? 100;
@@ -74,6 +75,7 @@ export async function createTicket(
       multiDay: overrides.multiDay ?? false,
       validityDays: overrides.validityDays,
       idPrefix: overrides.idPrefix,
+      showRemaining: overrides.showRemaining,
     },
   });
 }
