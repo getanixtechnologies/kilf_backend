@@ -104,6 +104,7 @@ Both use the **same names**; each environment holds its own values.
 | `FRONTEND_URL` | dev frontend URL | prod frontend URL |
 | `PORT` | default `4100` | prod's current port (default 4000) |
 | `PAYMENT_PROVIDER` | default `mock` | `razorpay` |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID (guest Google sign-in; unset = disabled) | same, or a separate prod client |
 | `DEPLOY_DIR` | default `/opt/kilf-dev` | default `/root/kilf_backend` |
 | `PM2_NAME` | default `kilf-backend-dev` | default `kilf-backend` |
 | optional | `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `BOOKING_HOLD_MINUTES`, `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `UPLOAD_DIR`, `MAX_UPLOAD_MB`, `LOG_LEVEL`, `BUILD_ADMIN` | same |
