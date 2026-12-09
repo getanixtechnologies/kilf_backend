@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Field, FormActions, FormSection } from '@/components/common/FormLayout';
 import { getApiErrorMessage } from '@/services/api';
 import { PerksInput } from './PerksInput';
+import { MultiDateCalendar } from '@/components/common/MultiDateCalendar';
 
 const optionalAge = z
   .string()
@@ -29,6 +30,11 @@ const ticketSchema = z
     name: z.string().min(2, 'Name is required'),
     description: z.string().optional(),
     price: z.coerce.number().nonnegative('Price cannot be negative'),
+    /** Blank = no discount. */
+    originalPrice: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || Number(v) > 0, 'Enter a positive amount or leave blank'),
     gstRate: z.coerce.number().min(0, 'GST cannot be negative').max(100, 'GST cannot exceed 100%'),
     totalQuantity: z.coerce.number().int().positive('Must be at least 1'),
     salesStart: z.string().min(1, 'Sales start date is required'),
@@ -42,6 +48,10 @@ const ticketSchema = z
     maxAge: optionalAge,
     validityDays: optionalDays,
     allowReentry: z.boolean(),
+    showRemaining: z.boolean(),
+    isGenz: z.boolean(),
+    /** YYYY-MM-DD days picked on the calendar; shown to buyers as the valid dates. */
+    validDates: z.array(z.string()),
     idPrefix: z
       .string()
       .trim()
@@ -50,6 +60,10 @@ const ticketSchema = z
   .refine((d) => new Date(d.salesEnd) > new Date(d.salesStart), {
     message: 'Sales end must be after sales start',
     path: ['salesEnd'],
+  })
+  .refine((d) => d.originalPrice === '' || Number(d.originalPrice) > Number(d.price), {
+    message: 'Must be higher than the price (leave blank for no discount)',
+    path: ['originalPrice'],
   })
   .refine((d) => d.minAge === '' || d.maxAge === '' || Number(d.minAge) <= Number(d.maxAge), {
     message: 'Max age must be at least the min age',
@@ -72,11 +86,13 @@ interface TicketFormProps {
   submitLabel: string;
 }
 
-const RULE_SWITCHES: { name: 'multiDay' | 'requiresDate' | 'requiresShowSession' | 'allowReentry'; label: string; hint: string }[] = [
+const RULE_SWITCHES: { name: 'multiDay' | 'requiresDate' | 'requiresShowSession' | 'allowReentry' | 'showRemaining' | 'isGenz'; label: string; hint: string }[] = [
   { name: 'multiDay', label: 'Valid on every festival day', hint: 'Checked in once per day instead of once.' },
   { name: 'requiresDate', label: 'Buyer picks a festival day', hint: 'For single-day passes.' },
   { name: 'requiresShowSession', label: 'Buyer picks a show date', hint: 'For Khasak show seats.' },
   { name: 'allowReentry', label: 'Allow re-entry', hint: 'Can be scanned in more than once on the same day.' },
+  { name: 'showRemaining', label: 'Show tickets left on website', hint: 'Buyers see how many of this ticket are still available.' },
+  { name: 'isGenz', label: 'GenZ registration type', hint: 'Sold only through the GenZ page form, not the normal ticket list.' },
 ];
 
 export function TicketForm({ defaultValues, fixedFestivalId, onSubmit, submitLabel }: TicketFormProps) {
@@ -95,6 +111,7 @@ export function TicketForm({ defaultValues, fixedFestivalId, onSubmit, submitLab
       name: defaultValues?.name ?? '',
       description: defaultValues?.description ?? '',
       price: defaultValues?.price != null ? Number(defaultValues.price) : 0,
+      originalPrice: defaultValues?.originalPrice != null ? String(Number(defaultValues.originalPrice)) : '',
       gstRate: defaultValues?.gstRate != null ? Number(defaultValues.gstRate) : 18,
       totalQuantity: defaultValues?.totalQuantity ?? 100,
       salesStart: toInputDateTime(defaultValues?.salesStart) || toInputDateTime(new Date().toISOString()),
@@ -108,6 +125,9 @@ export function TicketForm({ defaultValues, fixedFestivalId, onSubmit, submitLab
       maxAge: defaultValues?.maxAge != null ? String(defaultValues.maxAge) : '',
       validityDays: defaultValues?.validityDays != null ? String(defaultValues.validityDays) : '',
       allowReentry: defaultValues?.allowReentry ?? false,
+      showRemaining: defaultValues?.showRemaining ?? true,
+      isGenz: defaultValues?.isGenz ?? false,
+      validDates: (defaultValues?.validDates ?? []).map((d) => d.slice(0, 10)).sort(),
       idPrefix: defaultValues?.idPrefix ?? '',
     },
   });
@@ -169,9 +189,20 @@ export function TicketForm({ defaultValues, fixedFestivalId, onSubmit, submitLab
           </Field>
         </FormSection>
 
-        <FormSection title="Price and inventory" description="Price is before GST; GST is added at checkout.">
+        <FormSection
+          title="Price and inventory"
+          description="Price is before GST; GST is added at checkout. Changing the price only affects new bookings."
+        >
           <Field label="Price (excl. GST)" htmlFor="price" required error={errors.price?.message}>
             <Input id="price" type="number" step="0.01" min="0" {...register('price')} />
+          </Field>
+          <Field
+            label="Original price (excl. GST)"
+            htmlFor="originalPrice"
+            hint="For a discount: the website shows this crossed out next to the price. To make a paid pass free, set Price to 0 and put the old price here: the website shows the old price crossed out next to “Free”. Leave blank for no discount."
+            error={errors.originalPrice?.message}
+          >
+            <Input id="originalPrice" type="number" step="0.01" min="0" placeholder="No discount" {...register('originalPrice')} />
           </Field>
           <Field label="GST %" htmlFor="gstRate" required error={errors.gstRate?.message}>
             <Input id="gstRate" type="number" step="0.01" min="0" max="100" {...register('gstRate')} />
@@ -193,6 +224,17 @@ export function TicketForm({ defaultValues, fixedFestivalId, onSubmit, submitLab
               />
             </Field>
           ))}
+          <Field
+            label="Valid dates"
+            hint="Pick the days this pass is valid. The website shows exactly these dates to buyers (e.g. Valid on 31 Dec – 4 Jan). Leave empty to show no dates."
+            error={errors.validDates?.message}
+          >
+            <Controller
+              control={control}
+              name="validDates"
+              render={({ field }) => <MultiDateCalendar value={field.value} onChange={field.onChange} />}
+            />
+          </Field>
           <Field
             label="Validity (event days)"
             htmlFor="validityDays"

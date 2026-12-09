@@ -23,6 +23,31 @@ export interface PassRules {
   showRemaining: boolean;
   /** Letters in front of this ticket's ticket/booking numbers; null = default format. */
   idPrefix: string | null;
+  /** GenZ registration type: sold only through the GenZ form. */
+  isGenz: boolean;
+  /** Price before discount, shown struck through on the website; null = no discount. */
+  originalPrice: number | null;
+  /** YYYY-MM-DD days shown to buyers as the valid dates (display only). */
+  validDates: string[];
+}
+
+const toDbDates = (days: string[]) => days.map((d) => new Date(`${d}T00:00:00Z`));
+const toIsoDays = (dates: Date[]) => dates.map((d) => d.toISOString().slice(0, 10));
+
+function assertDiscount(price: number, originalPrice: number | null | undefined) {
+  if (originalPrice != null && originalPrice <= price) {
+    throw ApiError.badRequest(
+      'Original price must be higher than the price. Clear the original price to remove the discount.'
+    );
+  }
+}
+
+/** Discount off the original price, in whole percent; null when there is no discount. */
+export function discountPercent(price: unknown, originalPrice: unknown): number | null {
+  const p = Number(price);
+  const o = originalPrice == null ? NaN : Number(originalPrice);
+  if (!(o > p)) return null;
+  return Math.round(((o - p) / o) * 100);
 }
 
 function assertAgeRange(minAge?: number | null, maxAge?: number | null) {
@@ -37,6 +62,7 @@ export interface ListTicketsParams {
   festivalId?: string;
   status?: TicketSaleStatus;
   search?: string;
+  genz?: boolean;
 }
 
 export async function listTickets(params: ListTicketsParams) {
@@ -45,6 +71,7 @@ export async function listTickets(params: ListTicketsParams) {
     festivalId: params.festivalId,
     status: params.status,
     search: params.search,
+    isGenz: params.genz,
     skip,
     take: params.limit,
   });
@@ -128,6 +155,7 @@ export async function createTicket(data: {
 } & Partial<PassRules>) {
   const festivalId = await resolveFestivalId(data.festivalId);
   assertAgeRange(data.minAge, data.maxAge);
+  assertDiscount(data.price, data.originalPrice);
   await assertIdPrefixAvailable(data.idPrefix);
 
   return ticketRepository.create({
@@ -151,6 +179,9 @@ export async function createTicket(data: {
     allowReentry: data.allowReentry ?? false,
     showRemaining: data.showRemaining ?? true,
     idPrefix: data.idPrefix ?? null,
+    isGenz: data.isGenz ?? false,
+    originalPrice: data.originalPrice ?? null,
+    validDates: toDbDates(data.validDates ?? []),
   });
 }
 
@@ -169,6 +200,11 @@ export async function updateTicket(
 ) {
   const ticket = await getTicket(id);
   assertAgeRange(data.minAge ?? ticket.minAge, data.maxAge ?? ticket.maxAge);
+  // Checked against the stored values too, so a price raised above the original price is caught.
+  assertDiscount(
+    data.price ?? Number(ticket.price),
+    data.originalPrice !== undefined ? data.originalPrice : ticket.originalPrice == null ? null : Number(ticket.originalPrice)
+  );
   if (data.idPrefix !== undefined && data.idPrefix !== ticket.idPrefix) {
     await assertIdPrefixAvailable(data.idPrefix, id);
     // Issued numbers already carry the old prefix; changing it would split one ticket type across two.
@@ -178,6 +214,7 @@ export async function updateTicket(
     }
   }
   const updateData: Record<string, unknown> = { ...data };
+  if (data.validDates !== undefined) updateData.validDates = toDbDates(data.validDates);
 
   if (data.totalQuantity !== undefined && data.totalQuantity !== ticket.totalQuantity) {
     const sold = ticket.totalQuantity - ticket.availableQuantity;
@@ -209,12 +246,14 @@ export async function updateStatus(id: string, status: TicketSaleStatus) {
 
 // ---- Public ----
 
-export async function listPublicTickets(params: { page: number; limit: number; festivalId?: string }) {
+export async function listPublicTickets(params: { page: number; limit: number; festivalId?: string; genz?: boolean }) {
   const skip = (params.page - 1) * params.limit;
   const now = new Date();
   const { items, total } = await ticketRepository.findMany({
     festivalId: params.festivalId,
     status: 'ACTIVE',
+    // GenZ passes are only listed on the GenZ page.
+    isGenz: params.genz ?? false,
     skip,
     take: params.limit,
   });
@@ -251,6 +290,9 @@ function toPublicTicketDto(ticket: Awaited<ReturnType<typeof ticketRepository.fi
     name: ticket.name,
     description: ticket.description,
     price: ticket.price,
+    // Shown struck through next to price; null when there is no discount.
+    originalPrice: discountPercent(ticket.price, ticket.originalPrice) != null ? ticket.originalPrice : null,
+    discountPercent: discountPercent(ticket.price, ticket.originalPrice),
     showRemaining: ticket.showRemaining,
     // Left out entirely when hidden, so the count can't be read from the API either.
     availableQuantity: ticket.showRemaining ? ticket.availableQuantity : null,
@@ -265,6 +307,9 @@ function toPublicTicketDto(ticket: Awaited<ReturnType<typeof ticketRepository.fi
     perks: ticket.perks,
     validityDays: ticket.validityDays,
     allowReentry: ticket.allowReentry,
+    isGenz: ticket.isGenz,
+    /** Admin-picked valid dates (YYYY-MM-DD, sorted); [] = none set. */
+    validDates: toIsoDays(ticket.validDates),
     validity: publicValidity(ticket),
   };
 }

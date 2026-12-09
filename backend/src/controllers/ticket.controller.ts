@@ -14,6 +14,7 @@ export const list = asyncHandler(async (req: Request, res: Response) => {
     festivalId,
     status: status as any,
     search,
+    genz: (req.query as { genz?: boolean }).genz,
   });
   return sendSuccess(res, result.items, 'Tickets fetched', 200, result.pagination);
 });

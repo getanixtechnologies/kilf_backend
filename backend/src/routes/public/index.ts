@@ -6,6 +6,7 @@ import sponsorRoutes from './sponsor.routes';
 import earlyBirdRoutes from './earlyBird.routes';
 import enquiryRoutes from './enquiry.routes';
 import showSessionRoutes from './showSession.routes';
+import genzRoutes from './genz.routes';
 
 const router = Router();
 
@@ -16,5 +17,6 @@ router.use('/sponsors', sponsorRoutes);
 router.use('/early-bird', earlyBirdRoutes);
 router.use('/enquiries', enquiryRoutes);
 router.use('/show-sessions', showSessionRoutes);
+router.use('/genz', genzRoutes);
 
 export default router;

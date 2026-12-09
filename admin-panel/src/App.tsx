@@ -16,6 +16,7 @@ import SponsorCreatePage from '@/pages/sponsors/SponsorCreate';
 import SponsorEditPage from '@/pages/sponsors/SponsorEdit';
 import EarlyBirdListPage from '@/pages/earlyBird/EarlyBirdList';
 import EarlyBirdDetailPage from '@/pages/earlyBird/EarlyBirdDetail';
+import GenzListPage from '@/pages/genz/GenzList';
 import EnquiriesListPage from '@/pages/enquiries/EnquiriesList';
 import RevenuePage from '@/pages/Revenue';
 import CheckInPage from '@/pages/CheckIn';
@@ -56,6 +57,7 @@ export default function App() {
 
           <Route path="/early-bird" element={<EarlyBirdListPage />} />
           <Route path="/early-bird/:id" element={<EarlyBirdDetailPage />} />
+          <Route path="/genz" element={<GenzListPage />} />
           <Route path="/enquiries" element={<EnquiriesListPage />} />
 
           <Route path="/revenue" element={<RevenuePage />} />

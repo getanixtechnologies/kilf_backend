@@ -175,6 +175,28 @@ async function request<T>(
 // API calls
 // ===================================================================
 
+/**
+ * POST /api/auth/google — sign in / sign up with Google.
+ *
+ * Load https://accounts.google.com/gsi/client, then:
+ *   google.accounts.id.initialize({
+ *     client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID, // same ID as the backend's GOOGLE_CLIENT_ID
+ *     callback: ({ credential }) => loginWithGoogle(credential),
+ *   });
+ *   google.accounts.id.renderButton(document.getElementById('google-btn')!, { theme: 'outline', size: 'large' });
+ */
+export async function loginWithGoogle(credential: string): Promise<Guest> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, body);
+  tokens.set(body.token, body.refreshToken);
+  return body.guest as Guest;
+}
+
 /** GET /api/auth/me */
 export async function getMe(): Promise<Guest> {
   return (await request<Guest>('/api/auth/me')).data;

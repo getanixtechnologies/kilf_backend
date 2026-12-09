@@ -15,5 +15,6 @@ export function toTicketPayload(values: TicketFormValues): TicketInput {
     maxAge: values.maxAge === '' ? null : Number(values.maxAge),
     validityDays: values.validityDays === '' ? null : Number(values.validityDays),
     idPrefix: values.idPrefix.trim().toUpperCase() || null,
+    originalPrice: values.originalPrice === '' ? null : Number(values.originalPrice),
   };
 }

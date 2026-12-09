@@ -54,6 +54,12 @@ export interface Ticket {
   perks?: string[];
   validityDays?: number | null;
   allowReentry?: boolean;
+  showRemaining?: boolean;
+  isGenz?: boolean;
+  /** Price before discount; null = no discount. */
+  originalPrice?: string | number | null;
+  /** Valid dates picked on the calendar (ISO dates). */
+  validDates?: string[];
   idPrefix?: string | null;
   createdAt: string;
   updatedAt: string;

@@ -126,6 +126,8 @@ const options: swaggerJsdoc.Options = {
       { name: 'Public Tickets' },
       { name: 'Public Bookings' },
       { name: 'Public Sponsors' },
+      { name: 'GenZ' },
+      { name: 'Admin GenZ' },
       { name: 'Webhooks' },
     ],
   },

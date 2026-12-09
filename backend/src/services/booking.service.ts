@@ -25,6 +25,17 @@ export interface CreateBookingInput {
   quantity?: number;
   customer: { name: string; email: string; phone?: string };
   attendees?: AttendeeInput[];
+  /** GenZ form details. Required for GenZ tickets (Ticket.isGenz), rejected for the rest. */
+  genz?: GenzDetails;
+}
+
+export interface GenzDetails {
+  fullName: string;
+  phone: string;
+  email: string;
+  course: string;
+  college: string;
+  categories: string[];
 }
 
 // Tickets are priced in rupees only; bookings and payments carry the currency for the gateway.
@@ -49,6 +60,7 @@ export async function quoteBooking(ticketId: string, quantity: number) {
     ticketName: ticket.name,
     quantity,
     unitPrice: ticket.price,
+    originalPrice: ticket.originalPrice,
     gstRate: ticket.gstRate,
     subtotalAmount: subtotal,
     gstAmount,
@@ -185,6 +197,25 @@ async function reserveInventoryAndCreateBooking(rawInput: CreateBookingInput, gu
     if (ticket.salesEnd < now) {
       throw ApiError.badRequest('Ticket sales have ended');
     }
+    if (ticket.isGenz && !input.genz) {
+      throw ApiError.badRequest('Register for this pass on the GenZ page');
+    }
+    if (!ticket.isGenz && input.genz) {
+      throw ApiError.notFound('GenZ pass not found');
+    }
+    if (input.genz) {
+      const existing = await tx.genzRegistration.findFirst({
+        where: {
+          ticketId: ticket.id,
+          email: input.genz.email.toLowerCase(),
+          booking: { status: { in: ['CONFIRMED', 'PAYMENT_REVIEW'] } },
+        },
+        select: { id: true },
+      });
+      if (existing) {
+        throw ApiError.conflict(`This email is already registered for ${ticket.name}`);
+      }
+    }
     if (ticket.availableQuantity < quantity) {
       throw ApiError.conflict(
         ticket.showRemaining
@@ -280,6 +311,18 @@ async function reserveInventoryAndCreateBooking(rawInput: CreateBookingInput, gu
         }
         throw err;
       }
+    }
+
+    if (input.genz) {
+      await tx.genzRegistration.create({
+        data: {
+          ...input.genz,
+          email: input.genz.email.toLowerCase(),
+          bookingId: booking.id,
+          ticketId: ticket.id,
+          consentAt: now,
+        },
+      });
     }
 
     if (isFree) {
