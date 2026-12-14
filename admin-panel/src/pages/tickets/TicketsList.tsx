@@ -128,7 +128,12 @@ export default function TicketsListPage() {
                       {ticket.festival?.name ?? ''}
                     </p>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{formatCurrency(ticket.price)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {formatCurrency(ticket.price)}
+                    {ticket.originalPrice != null && Number(ticket.originalPrice) > Number(ticket.price) && (
+                      <p className="text-xs text-muted-foreground line-through">{formatCurrency(ticket.originalPrice)}</p>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <div className="min-w-32">
                       <ProgressBar value={sold} max={ticket.totalQuantity} />

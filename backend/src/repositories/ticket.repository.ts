@@ -8,15 +8,18 @@ export interface TicketListFilters {
   festivalId?: string;
   status?: TicketSaleStatus;
   search?: string;
+  /** undefined = both kinds. */
+  isGenz?: boolean;
   skip: number;
   take: number;
 }
 
 function buildWhere(
-  filters: Pick<TicketListFilters, 'festivalId' | 'status' | 'search'>
+  filters: Pick<TicketListFilters, 'festivalId' | 'status' | 'search' | 'isGenz'>
 ): Prisma.TicketWhereInput {
   return {
     archivedAt: null,
+    ...(filters.isGenz !== undefined ? { isGenz: filters.isGenz } : {}),
     ...(filters.festivalId ? { festivalId: filters.festivalId } : {}),
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.search ? { name: { contains: filters.search, mode: 'insensitive' } } : {}),

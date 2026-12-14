@@ -37,6 +37,13 @@ export interface TicketInput {
   perks?: string[];
   validityDays?: number | null;
   allowReentry?: boolean;
+  showRemaining?: boolean;
+  /** Sold only through the GenZ page form. */
+  isGenz?: boolean;
+  /** Price before discount, shown struck through; null = no discount. */
+  originalPrice?: number | null;
+  /** YYYY-MM-DD days shown to buyers; [] = none. */
+  validDates?: string[];
   /** Letters in front of this ticket's IDs (e.g. VIP → VIP-123456); null = default format. */
   idPrefix?: string | null;
 }

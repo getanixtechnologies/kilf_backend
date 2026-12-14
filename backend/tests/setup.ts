@@ -3,6 +3,7 @@ import { prisma } from '../src/config/prisma';
 async function truncateAll() {
   const tables = [
     'audit_logs',
+    'genz_registrations',
     'ticket_check_ins',
     'booking_attendees',
     'show_sessions',

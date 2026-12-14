@@ -10,6 +10,7 @@ import {
   ScanLine,
   Settings,
   Sparkles,
+  GraduationCap,
   Ticket,
 } from 'lucide-react';
 
@@ -49,6 +50,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'People',
     items: [
       { label: 'Early Bird', to: '/early-bird', icon: Sparkles },
+      { label: 'GenZ', to: '/genz', icon: GraduationCap },
       { label: 'Enquiries', to: '/enquiries', icon: MessageSquare },
       { label: 'Sponsors', to: '/sponsors', icon: Handshake },
     ],

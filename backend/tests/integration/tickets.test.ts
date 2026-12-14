@@ -149,6 +149,64 @@ describe('Ticket management', () => {
     expect(hiddenQuote.body.data.isAvailable).toBe(true);
   });
 
+  it('shows a discount: original price struck through next to the price', async () => {
+    const { token } = await createAdmin();
+    const festival = await createFestival();
+    const ticket = await createTicket(festival.id, { price: 500 });
+    const put = (body: object) =>
+      request(app).put(`/api/admin/tickets/${ticket.id}`).set(authHeader(token)).send(body);
+
+    expect((await put({ originalPrice: 800, price: 600 })).status).toBe(200);
+    let pub = await request(app).get(`/api/tickets/${ticket.id}`);
+    expect(Number(pub.body.data.price)).toBe(600);
+    expect(Number(pub.body.data.originalPrice)).toBe(800);
+    expect(pub.body.data.discountPercent).toBe(25);
+
+    // Raising the price to or above the original price is rejected while the discount is set.
+    expect((await put({ price: 800 })).status).toBe(400);
+    expect((await put({ originalPrice: 500 })).status).toBe(400);
+
+    // Clearing the original price removes the discount, after which any price is fine.
+    expect((await put({ originalPrice: null, price: 900 })).status).toBe(200);
+    pub = await request(app).get(`/api/tickets/${ticket.id}`);
+    expect(pub.body.data.originalPrice).toBeNull();
+    expect(pub.body.data.discountPercent).toBeNull();
+  });
+
+  it('stores admin-picked valid dates and shows them on the public API', async () => {
+    const { token } = await createAdmin();
+    const festival = await createFestival();
+    const created = await request(app)
+      .post('/api/admin/tickets')
+      .set(authHeader(token))
+      .send({
+        festivalId: festival.id,
+        name: 'Weekend Pass',
+        price: 300,
+        totalQuantity: 10,
+        salesStart: new Date(Date.now() - 1000).toISOString(),
+        salesEnd: new Date(Date.now() + 100000000).toISOString(),
+        validDates: ['2027-01-02', '2026-12-31', '2027-01-02'],
+      });
+    expect(created.status).toBe(201);
+    const id = created.body.data.id;
+
+    let pub = await request(app).get(`/api/tickets/${id}`);
+    expect(pub.body.data.validDates).toEqual(['2026-12-31', '2027-01-02']);
+
+    // An existing ticket can be given dates, changed, and cleared.
+    const put = (validDates: string[]) =>
+      request(app).put(`/api/admin/tickets/${id}`).set(authHeader(token)).send({ validDates });
+    expect((await put(['2027-01-04'])).status).toBe(200);
+    pub = await request(app).get(`/api/tickets/${id}`);
+    expect(pub.body.data.validDates).toEqual(['2027-01-04']);
+    expect((await put([])).status).toBe(200);
+    pub = await request(app).get(`/api/tickets/${id}`);
+    expect(pub.body.data.validDates).toEqual([]);
+
+    expect((await put(['31-12-2026'])).status).toBe(400);
+  });
+
   it('admin can turn showRemaining off', async () => {
     const { token } = await createAdmin();
     const festival = await createFestival();
