@@ -50,6 +50,7 @@ export async function createTicket(
     maxAge: number;
     multiDay: boolean;
     validityDays: number;
+    validDates: Date[];
     idPrefix: string;
     showRemaining: boolean;
     isGenz: boolean;
@@ -75,6 +76,7 @@ export async function createTicket(
       maxAge: overrides.maxAge,
       multiDay: overrides.multiDay ?? false,
       validityDays: overrides.validityDays,
+      validDates: overrides.validDates,
       idPrefix: overrides.idPrefix,
       showRemaining: overrides.showRemaining,
       isGenz: overrides.isGenz,

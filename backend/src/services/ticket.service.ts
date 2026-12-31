@@ -27,7 +27,7 @@ export interface PassRules {
   isGenz: boolean;
   /** Price before discount, shown struck through on the website; null = no discount. */
   originalPrice: number | null;
-  /** YYYY-MM-DD days shown to buyers as the valid dates (display only). */
+  /** YYYY-MM-DD days the ticket admits, shown to buyers and enforced at check-in; [] = festival dates. */
   validDates: string[];
 }
 
@@ -324,7 +324,7 @@ export interface PublicValidity {
   allFestivalDays: boolean;
   /** Where the window starts: festival day 1, the day the buyer picks, or the buyer's show date. */
   startsOn: 'FESTIVAL_START' | 'CHOSEN_DAY' | 'SHOW_DATE';
-  /** Calendar window (YYYY-MM-DD, festival timezone); only known when startsOn is FESTIVAL_START. */
+  /** Calendar window (YYYY-MM-DD, festival timezone); only known when startsOn is FESTIVAL_START. Admin-picked dates win. */
   firstDay: string | null;
   lastDay: string | null;
   /** Can be scanned in more than once on the same day. */
@@ -338,6 +338,7 @@ export function publicValidity(ticket: {
   requiresDate: boolean;
   requiresShowSession: boolean;
   allowReentry: boolean;
+  validDates: Date[];
   festival: { startDate: Date; endDate: Date; timezone: string };
 }): PublicValidity {
   const { timezone } = ticket.festival;
@@ -359,6 +360,13 @@ export function publicValidity(ticket: {
     days = Math.min(days, festivalDays);
     firstDay = isoDay(festivalFirst);
     lastDay = isoDay(new Date(festivalFirst.getTime() + (days - 1) * DAY_MS));
+    if (ticket.validDates.length > 0) {
+      // Admin-picked dates replace the festival's dates at the gate.
+      const picked = toIsoDays(ticket.validDates).sort();
+      firstDay = picked[0];
+      lastDay = picked[picked.length - 1];
+      days = ticket.multiDay || (ticket.validityDays ?? 1) > 1 ? picked.length : 1;
+    }
   }
 
   return {
