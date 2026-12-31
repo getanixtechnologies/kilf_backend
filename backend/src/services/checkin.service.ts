@@ -57,6 +57,13 @@ export const CHECK_IN_MESSAGES: Record<CheckInCode, string> = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Tickets whose validity starts on this day were issued with the wrong date
+ * (12 Nov 2026), so the gate skips the date check for them. Booking status,
+ * cancellation and already-used checks still apply.
+ */
+const MISDATED_FIRST_DAY = '2026-11-12';
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
 
@@ -158,9 +165,10 @@ function evaluate(instance: LoadedInstance | null, venue: string, now = new Date
     fmt(window.firstDay) === fmt(window.lastDay)
       ? `Valid on ${fmt(window.firstDay)}`
       : `Valid ${fmt(window.firstDay)} to ${fmt(window.lastDay)}`;
-  if (today > window.lastDay) return result('EXPIRED', { window, detail: range });
-  if (today < window.firstDay) return result('INVALID_DATE', { window, detail: range });
-  if (window.dates && !window.dates.some((d) => d.getTime() === today.getTime())) {
+  const skipDateCheck = fmt(window.firstDay) === MISDATED_FIRST_DAY;
+  if (!skipDateCheck && today > window.lastDay) return result('EXPIRED', { window, detail: range });
+  if (!skipDateCheck && today < window.firstDay) return result('INVALID_DATE', { window, detail: range });
+  if (!skipDateCheck && window.dates && !window.dates.some((d) => d.getTime() === today.getTime())) {
     return result('INVALID_DATE', { window, detail: `Valid on ${window.dates.map(fmt).join(', ')}` });
   }
 

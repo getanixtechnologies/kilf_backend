@@ -173,6 +173,40 @@ describe('Admin-picked valid dates at the gate', () => {
   });
 });
 
+describe('Tickets misdated 12 Nov 2026', () => {
+  async function scanFestivalStarting(ymd: string) {
+    const { token } = await createAdmin({ role: 'SCANNER' });
+    const startDate = new Date(`${ymd}T00:00:00+05:30`);
+    const festival = await createFestival({ startDate, endDate: new Date(startDate.getTime() + 4 * DAY_MS) });
+    const ticket = await createTicket(festival.id);
+    const { instance } = await book(ticket.id);
+    const post = (action: 'verify' | 'check-in') =>
+      request(app)
+        .post(`/api/admin/tickets/${action}`)
+        .set(authHeader(token))
+        .send({ ticketNumber: instance.ticketNumber });
+    return { post, instance };
+  }
+
+  it('admits a 12 Nov ticket once, whatever today is', async () => {
+    const { post } = await scanFestivalStarting('2026-11-12');
+    expect((await post('verify')).body.data).toMatchObject({ code: 'VALID', valid: true, validFrom: '2026-11-12' });
+    expect((await post('check-in')).status).toBe(200);
+    expect((await post('check-in')).status).toBe(409);
+  });
+
+  it('still rejects a cancelled 12 Nov ticket', async () => {
+    const { post, instance } = await scanFestivalStarting('2026-11-12');
+    await prisma.ticketInstance.update({ where: { id: instance.id }, data: { status: 'CANCELLED' } });
+    expect((await post('verify')).body.data.code).toBe('CANCELLED');
+  });
+
+  it('still rejects other past dates', async () => {
+    const { post } = await scanFestivalStarting('2026-11-11');
+    expect((await post('verify')).body.data.code).toBe('EXPIRED');
+  });
+});
+
 describe('Tickets without a festival', () => {
   it('creates a default festival when none exists', async () => {
     const { token } = await createAdmin();
