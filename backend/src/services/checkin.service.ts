@@ -11,6 +11,7 @@ const instanceInclude = {
       multiDay: true,
       requiresDate: true,
       validityDays: true,
+      validDates: true,
       allowReentry: true,
     },
   },
@@ -63,6 +64,8 @@ export interface ValidityWindow {
   /** First and last event day (inclusive) the ticket admits, as UTC-midnight dates. */
   firstDay: Date;
   lastDay: Date;
+  /** Exact admin-picked days (sorted); when set, only these admit, not the days between. */
+  dates?: Date[];
   /** Event day number of `today` (1 = festival's first day). */
   eventDay: number;
   /** Ticket is tracked per day (one check-in row per day) rather than single-use. */
@@ -75,8 +78,9 @@ export interface ValidityWindow {
  *
  * - Attendee picked a day (Day Pass) → window starts on that day.
  * - Single-show ticket → window is the show's day.
+ * - Ticket has admin-picked valid dates → exactly those days, whatever the festival dates are.
  * - Otherwise → window starts on festival day 1.
- * Length is `validityDays`, or every festival day for multiDay passes, or 1.
+ * Without picked dates, length is `validityDays`, or every festival day for multiDay passes, or 1.
  * The window never runs past the festival's last day.
  */
 export function validityWindow(instance: LoadedInstance, today: Date): ValidityWindow {
@@ -85,6 +89,21 @@ export function validityWindow(instance: LoadedInstance, today: Date): ValidityW
   const festivalFirst = toZonedDate(booking.festival.startDate, tz);
   const festivalLast = toZonedDate(booking.festival.endDate, tz);
   const festivalDays = Math.round((festivalLast.getTime() - festivalFirst.getTime()) / DAY_MS) + 1;
+
+  const eventDay = Math.round((today.getTime() - festivalFirst.getTime()) / DAY_MS) + 1;
+
+  const hasOwnDay = !!attendee?.validDate || (!ticket.multiDay && !!attendee?.showSession);
+  if (!hasOwnDay && ticket.validDates.length > 0) {
+    const dates = [...ticket.validDates].sort((a, b) => a.getTime() - b.getTime());
+    return {
+      firstDay: dates[0],
+      lastDay: dates[dates.length - 1],
+      dates,
+      eventDay,
+      // A one-day ticket is still single-use: it admits once, on any of its dates.
+      perDay: ticket.multiDay || (ticket.validityDays ?? 1) > 1,
+    };
+  }
 
   let start = festivalFirst;
   if (attendee?.validDate) start = attendee.validDate;
@@ -97,7 +116,7 @@ export function validityWindow(instance: LoadedInstance, today: Date): ValidityW
   return {
     firstDay: start,
     lastDay: last,
-    eventDay: Math.round((today.getTime() - festivalFirst.getTime()) / DAY_MS) + 1,
+    eventDay,
     perDay: ticket.multiDay || days > 1,
   };
 }
@@ -141,6 +160,9 @@ function evaluate(instance: LoadedInstance | null, venue: string, now = new Date
       : `Valid ${fmt(window.firstDay)} to ${fmt(window.lastDay)}`;
   if (today > window.lastDay) return result('EXPIRED', { window, detail: range });
   if (today < window.firstDay) return result('INVALID_DATE', { window, detail: range });
+  if (window.dates && !window.dates.some((d) => d.getTime() === today.getTime())) {
+    return result('INVALID_DATE', { window, detail: `Valid on ${window.dates.map(fmt).join(', ')}` });
+  }
 
   // 3. Already checked in today (unless re-entry is allowed).
   if (!instance.ticket.allowReentry) {

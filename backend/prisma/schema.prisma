@@ -218,7 +218,7 @@ model Ticket {
   /// listed with GET /api/genz/passes and left out of the normal ticket list.
   isGenz              Boolean    @default(false) @map("is_genz")
   /// Dates the admin picked on the ticket form calendar, shown to buyers as "Valid on …".
-  /// Display only (check-in rules still use validityDays/multiDay). Empty = nothing shown.
+  /// Check-in admits on exactly these days. Empty = days come from the festival's dates.
   validDates          DateTime[] @default([]) @map("valid_dates") @db.Date
 
   createdAt DateTime @default(now()) @map("created_at")
